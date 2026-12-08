@@ -226,8 +226,8 @@ for p in "${PROGRAMS[@]}"; do
   file -b "$BLD/bin/$p" | grep -q "ELF 64-bit.*$ELF" || die "bin/$p is not a $DEB_ARCH program"
   [ -f "$BLD/share/man/man1/$p.1" ] || die "the release has no manual page for $p"
 done
-"$BLD/bin/bitcoind" -version | head -1 | grep -qF "v$KNOTS_VERSION.knots" || die "bitcoind -version does not report $KNOTS_VERSION.knots…"
-"$BLD/bin/bitcoind" -version | head -1
+"$BLD/bin/bitcoind" -version | sed -n 1p | grep -qF "v$KNOTS_VERSION.knots" || die "bitcoind -version does not report $KNOTS_VERSION.knots…"
+"$BLD/bin/bitcoind" -version | sed -n 1p
 TD=$(mktemp -d); mkdir "$TD/debian"; printf 'Source: bitcoin-knots\n\nPackage: bitcoin-knots\nArchitecture: %s\n' "$DEB_ARCH" > "$TD/debian/control"
 SHLIBS=$(cd "$TD" && dpkg-shlibdeps -O "${PROGRAMS[@]/#/$BLD/bin/}" 2>"$WS/logs/shlibdeps.log" | sed -n 's/^shlibs:Depends=//p')
 rm -rf "$TD"

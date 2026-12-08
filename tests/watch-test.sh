@@ -35,6 +35,8 @@ calls() { wc -l < "$T/calls" 2>/dev/null | tr -d ' ' || echo 0; }
 
 ok "$(W)" 1 "no release: lookup fails"
 rel 28.1.knots20250305; rel 29.4.knots20260508; rel 29.4.1.knots20260508; rel 29.5.knots20260508.rc1; mkdir -p "$T/files/29.x/test"
+# Names that are not releases, listed last (the server's order is not ours to choose).
+mkdir -p "$T/files/30.x/zz-not-a-release"
 ok "$(W --check)" 4 "--check reports a new release"
 grep -q 'new Bitcoin Knots release: 29.4.1.knots20260508 ' "$T/out"; ok $? 0 "newest by version (29.4.1 > 29.4; rc and other names ignored)"
 echo review > "$T/result"

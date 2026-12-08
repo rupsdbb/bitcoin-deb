@@ -14,9 +14,9 @@ for p in bitcoind bitcoin-cli bitcoin-wallet; do
   b=$ST/usr/bin/$p
   [ -x "$b" ] || fail "no executable usr/bin/$p"
   if ldd "$b" | grep -q 'not found'; then ldd "$b" >&2; fail "$p: unresolved libraries"; fi
-  "$b" -version 2>/dev/null | head -1 | grep -qF "v$WANT.knots" || fail "$p -version does not report v$WANT.knots…"
+  "$b" -version 2>/dev/null | sed -n 1p | grep -qF "v$WANT.knots" || fail "$p -version does not report v$WANT.knots…"
 done
-echo "versions: $("$ST/usr/bin/bitcoind" -version | head -1)"
+echo "versions: $("$ST/usr/bin/bitcoind" -version | sed -n 1p)"
 
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -m 0750 "$T/data"

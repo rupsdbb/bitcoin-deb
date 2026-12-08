@@ -21,10 +21,12 @@ valid_release() { [[ $1 =~ ^[0-9]+(\.[0-9]+)+\.knots[0-9]{8}$ ]]; }
 # Every release of the newest one or two major series, newest first.
 list_releases() {  # files-url
   local url=$1 majors m
-  majors=$(_index_dirs "$url" | grep -E '^[0-9]+\.x$' | sort -t. -k1,1nr | head -2) || return 1
+  # sed, not head: head stops reading early, and with pipefail the writer's SIGPIPE would
+  # count as a failure.
+  majors=$(_index_dirs "$url" | grep -E '^[0-9]+\.x$' | sort -t. -k1,1nr | sed -n 1,2p) || return 1
   [ -n "$majors" ] || return 1
   for m in $majors; do
-    _index_dirs "$url/$m" | while read -r v; do valid_release "$v" && echo "$v"; done
+    _index_dirs "$url/$m" | while read -r v; do if valid_release "$v"; then echo "$v"; fi; done
   done | while read -r v; do printf '%s %s\n' "$(deb_upstream "$v")" "$v"; done \
     | sort -u | python3 -I -c '
 import functools, subprocess, sys
@@ -36,7 +38,10 @@ for d, v in sorted(rows, key=functools.cmp_to_key(cmp), reverse=True):
     print(v)'
 }
 
-latest_release() { list_releases "$1" | head -1; }
+latest_release() {  # (the whole list is read first; see above)
+  local all; all=$(list_releases "$1") || return 1
+  sed -n 1p <<<"$all"
+}
 
 # <FILES_URL>/29.x/29.5.1.knots20260508
 release_url() { echo "$1/${2%%.*}.x/$2"; }
