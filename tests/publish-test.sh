@@ -47,6 +47,9 @@ apt_read() {
   local o=(-o Dir::Etc::sourcelist=/dev/null -o Dir::Etc::sourceparts="$APTD/etc" -o Dir::State::Lists="$APTD/lists"
            -o Dir::Cache="$APTD/cache" -o Dir::State::status=/dev/null -o Debug::NoLocking=1
            -o Dir::Etc::preferencesparts="$APTD/etc/preferences.d" -o Dir::Etc::parts="$APTD/etc/apt.conf.d")
+  # As root (a test container), apt downloads as _apt, which cannot read this private
+  # directory, and warns; as a normal user it downloads as that user.
+  [ "$(id -u)" != 0 ] || o+=(-o APT::Sandbox::User=root)
   apt-get "${o[@]}" update > "$T/apt-update.log" 2>&1 || return 1
   ! grep -qE '^(W|E):' "$T/apt-update.log" || return 1
   apt-cache "${o[@]}" madison "$@"

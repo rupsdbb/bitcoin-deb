@@ -94,7 +94,9 @@ whose `SHA256SUMS` changed after it was accepted is refused outright, also with
 `--accept-upstream`. The build also stops when one of these changed since the last review
 (diff in `logs/upstream-drift.diff`): the licence (`COPYING`), upstream's
 `contrib/init/bitcoind.service` (which `packaging/bitcoind.service` follows) or the binary
-tarball's file list.
+tarball's file list. These upstream files are recorded for the newest accepted release only:
+accepting an older release (a rollback target, the start of the upgrade test) records it in
+`releases` and leaves them as they are, and building it skips that comparison.
 
 **Checks before packaging:** each program is an ELF binary of this architecture and reports
 the expected version; `dpkg-shlibdeps` dependencies; the man pages' NAME line is the expected
@@ -216,12 +218,18 @@ have upgraded the block index or wallet format in a way the older one cannot rea
 `.github/workflows/build.yml` builds the package on GitHub's native amd64 and arm64 runners,
 inside a `debian:trixie` container, so arm64 is checked without arm64 hardware. It runs the
 same `build-bitcoin-deb.sh`, so it does the same checks: signatures, review gate, smoke test
-and Lintian. Then each package is installed on a runner (Ubuntu 24.04, which has systemd) and
-goes through `tests/package-test.sh` and `tests/watch-test.sh`. It runs on pushes to `main`,
-on pull requests, and by hand (Actions → build → Run workflow, optionally with a version).
+and Lintian. Each package is then tested on Debian 13: on each runner a Debian 13 container
+with systemd as PID 1 (`tests/debian13-systemd.Dockerfile`) runs `tests/package-test.sh`,
+`tests/upgrade-test.sh`, `tests/publish-test.sh` and `tests/watch-test.sh`. It runs on
+pushes to `main`, on pull requests, and by hand (Actions → build → Run workflow, optionally
+with a version).
 
 - It builds the newest release in `upstream-reviewed/releases`, so commit an accepted
   release first; a release that is not accepted stops at the review gate there too.
+- The upgrade test starts from the accepted release before it, which the workflow builds as
+  well. With only one release accepted it starts from the same release repacked as revision
+  0 (`tests/make-older.sh`): that tests the package's upgrade path, but not a change of
+  programs, and the run says so in a notice.
 - The badges at the top of this README show the result of the latest run on `main` and the
   release it built. `--accept-upstream` updates the release badge when the accepted release
   is the newest one, and the workflow fails if the badge names another release, so the two
@@ -242,6 +250,16 @@ on pull requests, and by hand (Actions → build → Run workflow, optionally wi
   service, sandbox, cookie access for a group member, wallet and mining, reinstall while
   enabled and disabled, remove, purge, and a fresh installation's default `bitcoin.conf`.
   **Test machine only.**
+- `tests/upgrade-test.sh <old.deb> <new.deb>`: an upgrade as a client sees it. Publishes the
+  old package into a throw-away signed repository, installs it with apt, creates chain data,
+  a wallet, an edit of `bitcoin.conf` and a systemd drop-in, publishes the new package and
+  runs `apt-get upgrade`. Checks the version change, that the old version stays available,
+  that data, wallet, settings and drop-in survive, that the service was restarted and runs
+  the new program, `dpkg --verify`, and that no old file is left behind. **Test machine
+  only.** `tests/make-older.sh <deb> <dir>` makes a revision-0 copy when no older release is
+  built.
+- `tests/debian13-systemd.Dockerfile`: a Debian 13 test machine with systemd, for running the
+  tests above in a container (the workflow's; locally with docker or podman, see the file).
 
 ## Licence
 

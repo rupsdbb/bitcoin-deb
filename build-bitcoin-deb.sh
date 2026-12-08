@@ -191,12 +191,18 @@ touch "$BLD" "$SRCX"
 # ----------------------------------------------------------------------------- review gate
 step "Review gate"
 if [ "$ACCEPT" = 1 ]; then
-  bash "$KIT/lib/drift.sh" snapshot "$SRCX" "$BLD" "$REVIEWED"
   touch "$PINS"
   old=$(awk -v v="$VERSION" '$1 == v { print $2 }' "$PINS")
   [ -z "$old" ] || [ "$old" = "$SUMS_SHA" ] || die "release $VERSION was reviewed with SHA256SUMS $old, now $SUMS_SHA: refusing"
   { awk -v v="$VERSION" '$1 != v' "$PINS"; echo "$VERSION $SUMS_SHA"; } | sort_releases > "$PINS.new"; mv -f "$PINS.new" "$PINS"
-  echo "recorded release $VERSION and its upstream files as reviewed in $REVIEWED (commit it)"
+  # The snapshot of upstream files belongs to the newest accepted release: accepting an older
+  # one (a rollback target, an upgrade baseline) must not replace it.
+  if [ "$(newest_accepted "$PINS")" = "$VERSION" ]; then
+    bash "$KIT/lib/drift.sh" snapshot "$SRCX" "$BLD" "$REVIEWED"
+    echo "recorded release $VERSION and its upstream files as reviewed in $REVIEWED (commit it)"
+  else
+    echo "recorded release $VERSION as reviewed in $PINS (commit it); the upstream files stay those of the newest release, $(newest_accepted "$PINS")"
+  fi
   # The README's release badge follows the newest accepted release (what CI builds).
   bash "$KIT/lib/badge.sh" update "$KIT" || echo "warning: could not update the README's release badge" >&2
 fi
@@ -209,13 +215,17 @@ then run: build-bitcoin-deb.sh $VERSION --accept-upstream   and commit upstream-
 fi
 [ "$pinned" = "$SUMS_SHA" ] || die "release $VERSION was reviewed with SHA256SUMS $pinned, now $SUMS_SHA (replaced upstream): refusing"
 echo "release $VERSION reviewed (SHA256SUMS $SUMS_SHA)"
-if ! bash "$KIT/lib/drift.sh" compare "$REVIEWED" "$SRCX" "$BLD" > "$WS/logs/upstream-drift.diff"; then
+NEWEST=$(newest_accepted "$PINS")
+if [ "$VERSION" != "$NEWEST" ]; then
+  echo "an older accepted release (the newest is $NEWEST): the upstream-file comparison applies to the newest only"
+elif ! bash "$KIT/lib/drift.sh" compare "$REVIEWED" "$SRCX" "$BLD" > "$WS/logs/upstream-drift.diff"; then
   cat "$WS/logs/upstream-drift.diff"
   review "the licence, upstream's bitcoind.service or the release's file list changed since the last
   review (diff above, also in $WS/logs/upstream-drift.diff). Check packaging/ and this script
   against it, then re-run with --accept-upstream and commit upstream-reviewed/."
+else
+  echo "licence, upstream unit and file list match the reviewed copies"
 fi
-echo "licence, upstream unit and file list match the reviewed copies"
 if [ "$CHECK_ONLY" = 1 ]; then step "Preflight passed (--check)"; exit 0; fi
 
 # ----------------------------------------------------------------------------- binaries
@@ -319,9 +329,11 @@ declare -A WHATIS=([bitcoind]="Bitcoin Knots full node daemon"
   [bitcoin-wallet]="offline Bitcoin Knots wallet tool")
 for p in "${PROGRAMS[@]}"; do
   install -m 0755 "$BLD/bin/$p" "$ST/usr/bin/$p"
-  grep -qx "$p \\\\- manual page for $p v$VERSION" "$BLD/share/man/man1/$p.1" \
+  # (the pages of a release x.y name it x.y.0: 29.5.knots… -> v29.5.0.knots…)
+  name_re="$p \\\\- manual page for $p v${KNOTS_VERSION//./\\.}(\\.0)?\\.knots${VERSION##*.knots}"
+  grep -qxE "$name_re" "$BLD/share/man/man1/$p.1" \
     || die "the NAME line of $p.1 is not the expected help2man line (upstream changed its manual pages)"
-  sed "s/^$p \\\\- manual page for $p v$VERSION\$/$p \\\\- ${WHATIS[$p]}/" "$BLD/share/man/man1/$p.1" \
+  sed -E "s/^$name_re\$/$p \\\\- ${WHATIS[$p]}/" "$BLD/share/man/man1/$p.1" \
     | gzip -9n > "$ST/usr/share/man/man1/$p.1.gz"
 done
 for p in "${PROGRAMS[@]}"; do   # upstream has completion for bitcoind and bitcoin-cli only
