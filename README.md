@@ -115,7 +115,8 @@ gives a byte-identical package.
 
 **Versions:** release `29.5.1.knots20260508` → `29.5.1+knots20260508-1`. Debian revision: 1
 for a new release, the same again if nothing changed, +1 for a rebuild with different inputs
-(packaging, kit, `MAINTAINER`). Changelog and state per architecture in `state/<arch>/` of the
+(packaging, kit, `MAINTAINER`, `DIST`, or the set of builders whose signatures verify: their
+names are in the package, and builders add signatures after a release). Changelog and state per architecture in `state/<arch>/` of the
 workspace: **keep `state/`**, or a rebuild starts again at revision 1 and the repository
 refuses the different file under a published name.
 

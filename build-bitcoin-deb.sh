@@ -27,7 +27,8 @@
 #
 # Version: 29.5.1.knots20260508 -> 29.5.1+knots20260508-<revision>. Debian revision: 1 for
 # a new release; the previous one again if nothing that goes into the package changed;
-# previous+1 if the same release is rebuilt with different inputs (packaging, kit).
+# previous+1 if the same release is rebuilt with different inputs (packaging, kit, settings,
+# or the set of builders whose signatures verify).
 set -euo pipefail
 
 KIT=$(cd "$(dirname "$0")" && pwd)
@@ -165,6 +166,7 @@ out=$(bash "$KIT/lib/verify-sums.sh" "$DL/SHA256SUMS" "$DL/SHA256SUMS.asc" "$REV
 echo "$out"
 SIGNERS=$(awk '$1 == "good" { print $2 }' <<<"$out" | paste -sd' ')
 SIGNERS_COUNT=$(wc -w <<<"$SIGNERS")
+SIGNED_BY=$(awk '$1 == "good" { print $2, $3 }' <<<"$out" | LC_ALL=C sort)   # name and key, for the fingerprint
 SUMS_SHA=$(sha256sum < "$DL/SHA256SUMS" | cut -d' ' -f1)
 for f in "$TARBALL" "$SOURCE_TARBALL"; do
   [ "$(sha256sum < "$DL/$f" | cut -d' ' -f1)" = "$(sum_of "$f")" ] || die "$f does not match SHA256SUMS"
@@ -248,7 +250,10 @@ echo "Depends: $SHLIBS"
 
 # ----------------------------------------------------------------------------- revision & changelog
 step "Version and changelog"
+# The signers count too: their names go into the changelog, copyright and README.Debian, and
+# builders add signatures after a release, so a later rebuild may list more of them.
 FPR=$( { echo "$VERSION $DEB_ARCH $DIST $(sum_of "$TARBALL") $(sum_of "$SOURCE_TARBALL")"; echo "depends $SHLIBS"
+         echo "$SIGNED_BY"
          printf '%s\n' "MAINTAINER=$MAINTAINER" "COPYRIGHT_YEARS=${COPYRIGHT_YEARS:-}"
          grep -v '^[[:space:]]*#' "$KIT/build-bitcoin-deb.sh"
          cd "$KIT" && find packaging lib/smoke-test.sh -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-16)
@@ -282,7 +287,7 @@ else
     elif [ "$UPSTREAM" != "$LAST_UPSTREAM" ]; then
       bullet "New upstream release $VERSION."
     else
-      bullet "Rebuild of $VERSION with updated packaging."
+      bullet "Rebuild of $VERSION with updated packaging or signatures."
     fi
     bullet "SHA256SUMS signed by $SIGNERS_COUNT builders: $SIGNERS."
     for m in "${MESSAGES[@]}"; do bullet "$m"; done
