@@ -297,7 +297,14 @@ else
     fi
     bullet "SHA256SUMS signed by $SIGNERS_COUNT builders: $SIGNERS."
     for m in "${MESSAGES[@]}"; do bullet "$m"; done
-    echo; echo " -- $MAINTAINER  $(if [ -n "$ENTRY_EPOCH" ]; then LC_ALL=C date -R -u -d "@$ENTRY_EPOCH"; else date -R; fi)"
+    # The entry must be dated after the one before it (Lintian rejects an entry without a new
+    # date), also when SOURCE_DATE_EPOCH is older: one second after it, still deterministic.
+    epoch=${ENTRY_EPOCH:-$(date +%s)}
+    if [ -f "$STATE/changelog" ]; then
+      prev=$(dpkg-parsechangelog -l "$STATE/changelog" -S Timestamp)
+      [ "$epoch" -gt "$prev" ] || epoch=$((prev + 1))
+    fi
+    echo; echo " -- $MAINTAINER  $(if [ -n "$ENTRY_EPOCH" ]; then LC_ALL=C date -R -u -d "@$epoch"; else date -R -d "@$epoch"; fi)"
     if [ -f "$STATE/changelog" ]; then echo; cat "$STATE/changelog"; fi
   } > "$CHANGELOG"
 fi

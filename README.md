@@ -144,9 +144,67 @@ Adds checked `.deb` files to `/srv/apt/bitcoin` (`--repo`), signs and verifies t
 never replaces a pool file with different content (unless `--replace`), and `--prune-pool N`
 keeps N versions per architecture (N ≥ 2, so the previous version stays for a rollback; old
 files go only after the new indexes are published). `--init` creates the layout and a
-signing key (recorded as `REPO_KEY`; back it up with `gpg --export-secret-keys --armor <fpr>`)
-and puts `bitcoin.sources` and the public key in the repository root. See
+signing key (recorded as `REPO_KEY`; back it up: see "Signing key" below) and puts
+`bitcoin.sources` and the public key in the repository root. See
 `./publish-bitcoin-deb.sh --help`.
+
+**Interrupted publishing.** New pool files are copied first, then the indexes, each also under
+`by-hash/SHA256/` and `by-hash/SHA512/<checksum>`, and the signed `Release` files last
+(`InRelease` last of all). Every file is written under a temporary `.new` name and renamed.
+An apt client over HTTP fetches the indexes the `InRelease` it read names, by their checksum,
+so if publishing stops at any point (a crash, a power cut) it still sees the old repository
+or the new one, never a mix; the next publish removes the leftover `.new` files and
+finishes. `tests/publish-test.sh` stops a publish after each stage and checks exactly that.
+A `file://` source (the publishing machine itself) is the exception: apt reads its plain index
+names, so between an interrupted publish and the next one `apt update` there reports a hash
+mismatch.
+
+## Signing key
+
+The repository is signed with a GPG key in the publishing user's keyring (`REPO_KEY` in
+`config.env`). `--init` generates it without a passphrase, so publishing can run unattended:
+protect that account. It expires after 5 years.
+
+**Back it up** once, and keep the file offline (an encrypted USB stick, a password manager);
+it is the only copy of the private key:
+
+```sh
+gpg --armor --export-secret-keys <REPO_KEY> > bitcoin-repo-key.asc
+```
+
+Without it, publishing is refused, and a new key means giving every client a new key file
+by hand.
+
+**Restore** on a new or reinstalled publishing machine: copy the kit with its `config.env`,
+then
+
+```sh
+gpg --import bitcoin-repo-key.asc
+./publish-bitcoin-deb.sh --init --url <the URL clients use>   # installs the apt keyring here
+```
+
+Clients need nothing: the key is the same. (`tests/publish-test.sh` restores a backup into an
+empty keyring and checks that an existing client accepts the result.)
+
+**Expiry.** The publish script warns from 180 days before the key expires and refuses once it
+has. Clients check expiry against their own copy of the public key, so extending it means
+giving them the new copy before the old date:
+
+```sh
+gpg --quick-set-expire <REPO_KEY> 5y
+./publish-bitcoin-deb.sh --init           # refreshes this machine's keyring and the key file in the repository
+# on each client (the key file named in its bitcoin.sources, Signed-By:)
+curl -fsSL http://<host>/bitcoin/bitcoin-archive-keyring.gpg | sudo tee /etc/apt/keyrings/bitcoin-archive-keyring.gpg >/dev/null
+```
+
+**A new key** (the old one lost or compromised) cannot be introduced without a break: the
+publish script signs with one key, so clients stop accepting the repository until they have
+fetched the new key file. Remove `REPO_KEY` from `config.env` and the old key file
+(`/etc/apt/keyrings/bitcoin-archive-keyring.gpg`) on the publishing machine, run
+`--init` (it makes a new key), and give every client the new key file as above: it replaces
+the old key, so a client that has it no longer trusts the old one at all. Until a client has
+it, that client still accepts anything the old key signs, which matters if the key was
+stolen: update the clients first.
 
 ## Releasing a new version
 
@@ -268,7 +326,11 @@ with a version).
   builder's name, a duplicate signature and a modified `SHA256SUMS` do not; a key listed
   under two names, a required signer without a key and a minimum of 0 are refused.
 - `tests/publish-test.sh`: the publish script against a throw-away repository and apt keyring
-  (sudo; signs with `REPO_KEY`, so run `publish-bitcoin-deb.sh --init` first).
+  (sudo; signs with `REPO_KEY`, so run `publish-bitcoin-deb.sh --init` first): what it
+  accepts and refuses, pruning, a publish stopped after each stage (apt over HTTP must still
+  see a complete repository, and the next publish must finish it), and the signing key:
+  backup, restore into an empty keyring, refusal without the key, and extending an expiring
+  key.
 - `tests/package-test.sh <deb>`: install (with a regtest `bitcoin.conf`, so nothing syncs),
   service, sandbox, cookie access for a group member, wallet and mining, reinstall while
   enabled and disabled, remove, purge, and a fresh installation's default `bitcoin.conf`.
