@@ -57,7 +57,9 @@ jobs:
           v=$INPUT_VERSION
           if [ -z "$v" ]; then
             [ -s upstream-reviewed/releases ] || { echo "::error::upstream-reviewed/releases is empty: accept a release first (build-bitcoin-deb.sh <version> --accept-upstream)"; exit 1; }
-            v=$(tail -n 1 upstream-reviewed/releases | cut -d' ' -f1)
+            v=$(bash -c '. lib/releases.sh && newest_accepted upstream-reviewed/releases')
+            # The README's release badge must name the release this run builds.
+            bash lib/badge.sh check .
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
           echo "building Bitcoin Knots $v"

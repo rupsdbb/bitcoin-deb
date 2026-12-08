@@ -38,6 +38,22 @@ for d, v in sorted(rows, key=functools.cmp_to_key(cmp), reverse=True):
     print(v)'
 }
 
+# Lines "<release> ..." on stdin, sorted oldest first by package version (Debian's order:
+# 29.5.knots… is older than 29.5.1.knots…, which sort -V gets wrong).
+sort_releases() {
+  python3 -I -c '
+import functools, subprocess, sys
+def up(v): return v.split(".knots")[0] + "+knots" + v.split(".knots")[-1]
+def cmp(a, b):
+    x, y = up(a.split()[0]), up(b.split()[0])
+    if x == y: return 0
+    return -1 if subprocess.run(["dpkg", "--compare-versions", x, "lt", y]).returncode == 0 else 1
+sys.stdout.write("".join(sorted((l for l in sys.stdin if l.strip()), key=functools.cmp_to_key(cmp))))'
+}
+
+# The newest release in an upstream-reviewed/releases file.
+newest_accepted() { sort_releases < "$1" | sed -n '$s/ .*//p'; }
+
 latest_release() {  # (the whole list is read first; see above)
   local all; all=$(list_releases "$1") || return 1
   sed -n 1p <<<"$all"

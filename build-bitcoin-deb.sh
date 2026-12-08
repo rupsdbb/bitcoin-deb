@@ -195,8 +195,10 @@ if [ "$ACCEPT" = 1 ]; then
   touch "$PINS"
   old=$(awk -v v="$VERSION" '$1 == v { print $2 }' "$PINS")
   [ -z "$old" ] || [ "$old" = "$SUMS_SHA" ] || die "release $VERSION was reviewed with SHA256SUMS $old, now $SUMS_SHA: refusing"
-  { awk -v v="$VERSION" '$1 != v' "$PINS"; echo "$VERSION $SUMS_SHA"; } | sort -V > "$PINS.new"; mv -f "$PINS.new" "$PINS"
+  { awk -v v="$VERSION" '$1 != v' "$PINS"; echo "$VERSION $SUMS_SHA"; } | sort_releases > "$PINS.new"; mv -f "$PINS.new" "$PINS"
   echo "recorded release $VERSION and its upstream files as reviewed in $REVIEWED (commit it)"
+  # The README's release badge follows the newest accepted release (what CI builds).
+  bash "$KIT/lib/badge.sh" update "$KIT" || echo "warning: could not update the README's release badge" >&2
 fi
 pinned=$(awk -v v="$VERSION" '$1 == v { print $2 }' "$PINS" 2>/dev/null || true)
 if [ -z "$pinned" ]; then

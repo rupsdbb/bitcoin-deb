@@ -1,5 +1,8 @@
 # bitcoin-deb
 
+[![build](https://github.com/rupsdbb/bitcoin-deb/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/rupsdbb/bitcoin-deb/actions/workflows/build.yml)
+[![Bitcoin Knots](https://img.shields.io/badge/Bitcoin_Knots-29.5.1.knots20260508-orange)](https://bitcoinknots.org/files/29.x/29.5.1.knots20260508/)
+
 Build and publish a Debian package of [Bitcoin Knots](https://bitcoinknots.org) for your own
 APT repository. The package holds Knots' **official release binaries, unchanged**: they are
 reproducible Guix builds, and every build checks that their `SHA256SUMS` is signed by enough
@@ -85,7 +88,8 @@ the changelog, `copyright` and `README.Debian` of the package.
 
 **Review gate.** A release not yet in `upstream-reviewed/releases` stops the build (exit 3)
 with the links to its files and release notes. Read them, then
-`build-bitcoin-deb.sh <version> --accept-upstream` and commit `upstream-reviewed/`. A release
+`build-bitcoin-deb.sh <version> --accept-upstream` and commit `upstream-reviewed/` (and
+`README.md`, whose release badge it updates when this is the newest release). A release
 whose `SHA256SUMS` changed after it was accepted is refused outright, also with
 `--accept-upstream`. The build also stops when one of these changed since the last review
 (diff in `logs/upstream-drift.diff`): the licence (`COPYING`), upstream's
@@ -134,7 +138,7 @@ and puts `bitcoin.sources` and the public key in the repository root. See
 ./watch-bitcoin-releases.sh --check            # or: wait for the timer's report
 ./build-bitcoin-deb.sh 29.6.knots20270101      # stops for review: read the release notes
 ./build-bitcoin-deb.sh 29.6.knots20270101 --accept-upstream
-git add upstream-reviewed && git commit -m "Accept Bitcoin Knots 29.6.knots20270101"
+git add upstream-reviewed README.md && git commit -m "Accept Bitcoin Knots 29.6.knots20270101"
 ./publish-bitcoin-deb.sh --prune-pool 2 ~/bitcoin-deb-build/out/bitcoin-knots_29.6+knots20270101-1_*.deb
 ```
 
@@ -218,6 +222,10 @@ on pull requests, and by hand (Actions → build → Run workflow, optionally wi
 
 - It builds the newest release in `upstream-reviewed/releases`, so commit an accepted
   release first; a release that is not accepted stops at the review gate there too.
+- The badges at the top of this README show the result of the latest run on `main` and the
+  release it built. `--accept-upstream` updates the release badge when the accepted release
+  is the newest one, and the workflow fails if the badge names another release, so the two
+  always belong together.
 - The packages are kept as workflow artifacts for 14 days. They are for checking, not for
   publishing: each run starts with an empty workspace, so its revision is always `-1` and its
   changelog and maintainer differ from your own builds (the maintainer is the repository
