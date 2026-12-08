@@ -21,6 +21,9 @@ echo "versions: $("$ST/usr/bin/bitcoind" -version | sed -n 1p)"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 mkdir -m 0750 "$T/data"
 sed "s#^datadir=.*#datadir=$T/data#" "$ST/usr/share/bitcoin-knots/bitcoin.conf" > "$T/bitcoin.conf"
+# (rpcbind is per network: the package's [main] entry does not apply to regtest; without one,
+# bitcoind would also bind ::1, which fails on machines with IPv6 disabled)
+printf '\n[regtest]\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\n' >> "$T/bitcoin.conf"
 cat > "$T/run.sh" <<'EOS'
 set -eu
 ip link set lo up 2>/dev/null || true

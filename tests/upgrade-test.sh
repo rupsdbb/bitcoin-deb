@@ -43,7 +43,7 @@ t "publish $OLDV (--init: repository, key, client files)" "$KIT/publish-bitcoin-
 t "client set up from the published bitcoin.sources" sudo cp "$R/bitcoin.sources" "$SRC"
 t "apt update accepts the signed repository (no errors or warnings)" bash -c "! sudo apt-get update 2>&1 | grep -E '^(W|E|Err):' && apt-cache policy bitcoin-knots | grep -q 'Candidate: $OLDV'"
 sudo install -d -m 0755 /etc/bitcoin
-printf 'datadir=/var/lib/bitcoind\nserver=1\nrpccookieperms=group\nregtest=1\n[regtest]\nlisten=0\n' | sudo tee $CONF >/dev/null
+printf 'datadir=/var/lib/bitcoind\nserver=1\nrpccookieperms=group\nregtest=1\n[regtest]\nlisten=0\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\n' | sudo tee $CONF >/dev/null
 t "apt install bitcoin-knots gets $OLDV" bash -c "sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bitcoin-knots && [ \"\$(dpkg-query -W -f='\${Version}' bitcoin-knots)\" = '$OLDV' ]"
 t "node running" wait_active
 t "wallet and 101 blocks" bash -c "a=\$(sudo bitcoin-cli -conf=$CONF -rpcwait -rpcwaittimeout=60 -named createwallet wallet_name=up load_on_startup=true >/dev/null && sudo bitcoin-cli -conf=$CONF getnewaddress) && sudo bitcoin-cli -conf=$CONF generatetoaddress 101 \$a >/dev/null"

@@ -28,7 +28,7 @@ wipe
 
 echo "--- installation"
 sudo install -d -m 0755 /etc/bitcoin
-printf 'datadir=/var/lib/bitcoind\nserver=1\nrpccookieperms=group\nregtest=1\n[regtest]\nlisten=0\n' | sudo tee $CONF >/dev/null
+printf 'datadir=/var/lib/bitcoind\nserver=1\nrpccookieperms=group\nregtest=1\n[regtest]\nlisten=0\nrpcbind=127.0.0.1\nrpcallowip=127.0.0.1\n' | sudo tee $CONF >/dev/null
 t "apt install of the package" sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq "$DEB"
 t "bitcoin system user and group" bash -c "getent passwd bitcoin | grep -q ':/var/lib/bitcoind:' && getent group bitcoin"
 t "existing bitcoin.conf kept (regtest)" sudo grep -qx 'regtest=1' $CONF

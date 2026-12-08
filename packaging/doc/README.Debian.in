@@ -27,6 +27,11 @@ Settings
 upgrades (it is not a conffile). The service reads only that file. The full list of
 options with explanations: /usr/share/doc/bitcoin-knots/examples/bitcoin.conf.gz.
 
+RPC listens on 127.0.0.1 only: rpcbind/rpcallowip in the [main] section at the end of the
+file. rpcbind is per network, so for testnet4, signet or regtest add the same two lines in
+that network's section; without them bitcoind also binds ::1 and does not start on a machine
+with IPv6 disabled. Add your own settings above [main], or they belong to that section.
+
 The data directory is set there (datadir=/var/lib/bitcoind), not in the unit, so the
 command-line tools find the node with only -conf:
 

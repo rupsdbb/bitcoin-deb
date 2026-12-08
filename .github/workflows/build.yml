@@ -146,7 +146,14 @@ jobs:
           sed -i 's|^MAINTAINER=.*|MAINTAINER="bitcoin-deb test <test@invalid>"|' config.env
           docker run -d --name bdt --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
             -v "$PWD:/kit" bitcoin-deb-test
-          docker exec bdt systemctl is-system-running --wait || true
+          # Wait until systemd has finished booting (it mounts a fresh /tmp, among others):
+          # "is-system-running --wait" returns early while the bus is not up yet.
+          for i in $(seq 120); do
+            st=$(docker exec bdt systemctl is-system-running 2>/dev/null || true)
+            case $st in running|degraded) break ;; esac; sleep 1
+          done
+          echo "test machine: ${st:-not ready}"
+          case $st in running|degraded) ;; *) docker exec bdt systemctl list-jobs || true; exit 1 ;; esac
           docker exec bdt sh -c '. /etc/os-release && echo "$PRETTY_NAME, $(systemctl --version | head -n 1)"'
       - name: Package test (install, service, reinstall, remove, purge)
         run: docker exec -w /kit bdt bash tests/package-test.sh dist/bitcoin-knots_*_${{ matrix.arch }}.deb

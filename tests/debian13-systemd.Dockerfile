@@ -4,7 +4,8 @@
 #   docker build -t bitcoin-deb-test -f tests/debian13-systemd.Dockerfile tests
 #   docker run -d --name bdt --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
 #     -v "$PWD:/kit" bitcoin-deb-test
-#   docker exec bdt systemctl is-system-running --wait; docker exec bdt bash /kit/tests/package-test.sh ...
+#   until docker exec bdt systemctl is-system-running | grep -qE 'running|degraded'; do sleep 1; done
+#   docker exec bdt bash /kit/tests/package-test.sh ...
 # (podman: podman run -d --name bdt --systemd=always --privileged -v "$PWD:/kit" bitcoin-deb-test)
 FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
