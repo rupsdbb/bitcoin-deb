@@ -2,10 +2,10 @@
 # A Debian 13 test machine with systemd as PID 1, for the tests that install the package
 # (package-test.sh, upgrade-test.sh, publish-test.sh). Run it privileged, e.g.
 #   docker build -t bitcoin-deb-test -f tests/debian13-systemd.Dockerfile tests
-#   docker run -d --name t --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+#   docker run -d --name bdt --privileged --cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
 #     -v "$PWD:/kit" bitcoin-deb-test
-#   docker exec t systemctl is-system-running --wait; docker exec t bash /kit/tests/package-test.sh ...
-# (podman: podman run -d --systemd=always --privileged -v "$PWD:/kit" bitcoin-deb-test)
+#   docker exec bdt systemctl is-system-running --wait; docker exec bdt bash /kit/tests/package-test.sh ...
+# (podman: podman run -d --name bdt --systemd=always --privileged -v "$PWD:/kit" bitcoin-deb-test)
 FROM debian:trixie
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
       systemd systemd-sysv dbus sudo adduser procps ca-certificates curl \
