@@ -32,16 +32,31 @@ gpg --homedir "$T/g" --batch --export > "$T/keyring.gpg"
 
 gpgv --status-fd 3 --keyring "$T/keyring.gpg" "$ASC" "$SUMS" 3>"$T/status" >/dev/null 2>&1 || true
 declare -A GOOD=()
-# VALIDSIG <sig-key fpr> <date> <ts> <exp> <ver> <res> <pk-algo> <hash> <class> <primary fpr>
+# gpgv reports each signature as NEWSIG, then GOODSIG, EXPSIG, EXPKEYSIG, REVKEYSIG, BADSIG or
+# ERRSIG, and for a cryptographically valid one also VALIDSIG - also when the key has expired
+# or was revoked. Only a GOODSIG with its VALIDSIG counts.
+#   VALIDSIG <sig-key fpr> <date> <ts> <exp> <ver> <res> <pk-algo> <hash> <class> <primary fpr>
+verdict=""
+count() {  # the signature just finished
+  [ -n "$verdict" ] || return 0
+  case $verdict in
+    GOODSIG\ *)
+      if [ -z "$primary" ]; then echo "ignored: GOODSIG without VALIDSIG"
+      elif [ -n "${NAME_OF[$primary]:-}" ]; then GOOD[${NAME_OF[$primary]}]=$primary
+      else echo "ignored: valid signature by unlisted key $primary"; fi ;;
+    *) echo "ignored: $verdict" ;;
+  esac
+  verdict=""; primary=""
+}
+primary=""
 while read -r _ tag rest; do
   case $tag in
-    VALIDSIG)
-      primary=${rest##* }
-      n=${NAME_OF[$primary]:-}
-      if [ -n "$n" ]; then GOOD[$n]=$primary; else echo "ignored: valid signature by unlisted key $primary"; fi ;;
-    BADSIG|EXPKEYSIG|REVKEYSIG|ERRSIG|EXPSIG) echo "ignored: $tag $rest" ;;
+    NEWSIG) count ;;
+    GOODSIG|EXPSIG|EXPKEYSIG|REVKEYSIG|BADSIG|ERRSIG) verdict="$tag $rest" ;;
+    VALIDSIG) primary=${rest##* } ;;
   esac
 done < "$T/status"
+count
 
 for n in $( ((${#GOOD[@]})) && printf '%s\n' "${!GOOD[@]}" | sort -f); do echo "good $n ${GOOD[$n]}"; done
 ok=1

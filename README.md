@@ -82,8 +82,9 @@ on `FILES_URL` (the two newest major series are searched; release candidates are
 **Builder keys.** `upstream-reviewed/builder-keys/` holds the public key of every Knots Guix
 builder, copied from [bitcoinknots/guix.sigs](https://github.com/bitcoinknots/guix.sigs/tree/knots/builder-keys)
 (commit in `builder-keys/SOURCE`). A signature counts for a builder only when it is valid and
-made by that file's key (or its subkey); expired or revoked keys, bad signatures and keys not
-in the folder are reported and ignored. The build lists who signed; the names also go into
+made by that file's key (or its subkey) and gpg reports it as good: signatures by expired or
+revoked keys, bad signatures and keys not in the folder are reported and ignored, and a
+builder who signed twice counts once (`tests/verify-test.sh` checks each of these). The build lists who signed; the names also go into
 the changelog, `copyright` and `README.Debian` of the package.
 
 **Review gate.** A release not yet in `upstream-reviewed/releases` stops the build (exit 3)
@@ -110,8 +111,20 @@ Overrides: `embedded-library libminiupnpc` (see above) and `initial-upload-close
 
 **Output:** `out/bitcoin-knots_<version>-<rev>_<arch>.deb` with `.sha256` (written only after
 every check passed; the publish script requires it), `.buildinfo` (release URL, tarball
-checksums, signers) and `.lintian` (the full Lintian report). Timestamps come from the changelog entry, so rebuilding identical inputs
-gives a byte-identical package.
+checksums, signers), `.lintian` (the full Lintian report) and `.provenance.json`: the
+upstream release and URL, the SHA-256 of `SHA256SUMS` and of both tarballs, every verified
+signer with the full fingerprint of their key, the signature policy, the builder-key commit
+(`builder-keys/SOURCE`), the kit commit that built it (`+dirty` if uncommitted changes went
+in), the full input fingerprint and the package's SHA-256. With it, every package traces
+back to a release, its checksums, the signers and the review (`upstream-reviewed/releases`
+at that kit commit).
+
+**Reproducible:** every timestamp in the package comes from its changelog entry, so the same
+inputs give a byte-identical package. A new changelog entry is dated from `SOURCE_DATE_EPOCH`
+when it is set (otherwise the current time): two builds of the same kit commit with the same
+`SOURCE_DATE_EPOCH`, even in empty workspaces or on another machine, give the same `.deb`
+(the provenance file records the value). A later revision also carries the earlier
+changelog entries, which come from the workspace's `state/`.
 
 **Versions:** release `29.5.1.knots20260508` → `29.5.1+knots20260508-1`. Debian revision: 1
 for a new release, the same again if nothing changed, +1 for a rebuild with different inputs
@@ -221,10 +234,14 @@ inside a `debian:trixie` container, so arm64 is checked without arm64 hardware. 
 same `build-bitcoin-deb.sh`, so it does the same checks: signatures, review gate, smoke test
 and Lintian. Each package is then tested on Debian 13: on each runner a Debian 13 container
 with systemd as PID 1 (`tests/debian13-systemd.Dockerfile`) runs `tests/package-test.sh`,
-`tests/upgrade-test.sh`, `tests/publish-test.sh` and `tests/watch-test.sh`. It runs on
+`tests/upgrade-test.sh`, `tests/publish-test.sh`, `tests/watch-test.sh` and
+`tests/verify-test.sh`. It runs on
 pushes to `main`, on pull requests, and by hand (Actions → build → Run workflow, optionally
 with a version).
 
+- Builds are dated from the kit commit (`SOURCE_DATE_EPOCH`), and the newest release is built
+  a second time in an empty workspace: the two `.deb` files must be identical. The
+  provenance file is shown in the log and kept with the package.
 - It builds the newest release in `upstream-reviewed/releases`, so commit an accepted
   release first; a release that is not accepted stops at the review gate there too.
 - The upgrade test starts from the accepted release before it, which the workflow builds as
@@ -245,6 +262,11 @@ with a version).
 
 - `tests/watch-test.sh`: the release watcher, offline (a local directory tree in place of the
   release server and a stand-in build; no sudo, no network).
+- `tests/verify-test.sh`: the signature check that decides whether a release is trusted,
+  offline with throw-away keys: enough signatures with the required signer pass; too few,
+  a missing required signer, keys that are unknown, expired, revoked or a substitute with a
+  builder's name, a duplicate signature and a modified `SHA256SUMS` do not; a key listed
+  under two names, a required signer without a key and a minimum of 0 are refused.
 - `tests/publish-test.sh`: the publish script against a throw-away repository and apt keyring
   (sudo; signs with `REPO_KEY`, so run `publish-bitcoin-deb.sh --init` first).
 - `tests/package-test.sh <deb>`: install (with a regtest `bitcoin.conf`, so nothing syncs),

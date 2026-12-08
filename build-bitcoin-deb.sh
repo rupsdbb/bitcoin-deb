@@ -96,9 +96,15 @@ if [ -z "${BITCOIN_DEB_CLEAN_ENV:-}" ]; then
   exec env -i BITCOIN_DEB_CLEAN_ENV=1 HOME="$HOME" USER="${USER:-$(id -un)}" LOGNAME="${LOGNAME:-$(id -un)}" \
     PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8 TERM="${TERM:-dumb}" \
     ${BITCOIN_DEB_WORKSPACE:+BITCOIN_DEB_WORKSPACE="$BITCOIN_DEB_WORKSPACE"} \
+    ${SOURCE_DATE_EPOCH:+SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"} \
     setsid --wait bash "$KIT/$(basename "$0")" "${ORIG_ARGS[@]}"
 fi
 trap 'trap - INT TERM HUP; echo "interrupted; stopping all build processes" >&2; kill -TERM 0 2>/dev/null; exit 130' INT TERM HUP
+# SOURCE_DATE_EPOCH from the environment dates a new changelog entry (and so every timestamp
+# in the package); without it the entry gets the current time. Two builds of the same inputs
+# with the same SOURCE_DATE_EPOCH, even in empty workspaces, give identical packages.
+ENTRY_EPOCH=${SOURCE_DATE_EPOCH:-}; unset SOURCE_DATE_EPOCH
+[[ -z $ENTRY_EPOCH || $ENTRY_EPOCH =~ ^[0-9]+$ ]] || { echo "SOURCE_DATE_EPOCH must be a number of seconds" >&2; exit 2; }
 
 mkdir -p "$WS"; WS=$(cd "$WS" && pwd -P)
 mkdir -p "$WS"/{cache,build,stage,out,state/"$DEB_ARCH",logs}
@@ -256,7 +262,7 @@ FPR=$( { echo "$VERSION $DEB_ARCH $DIST $(sum_of "$TARBALL") $(sum_of "$SOURCE_T
          echo "$SIGNED_BY"
          printf '%s\n' "MAINTAINER=$MAINTAINER" "COPYRIGHT_YEARS=${COPYRIGHT_YEARS:-}"
          grep -v '^[[:space:]]*#' "$KIT/build-bitcoin-deb.sh"
-         cd "$KIT" && find packaging lib/smoke-test.sh -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -c1-16)
+         cd "$KIT" && find packaging lib/smoke-test.sh -type f -print0 | sort -z | xargs -0 sha256sum; } | sha256sum | cut -d' ' -f1)
 LAST_UPSTREAM=""; LAST_REVISION=""; LAST_FPR=""
 [ -f "$STATE/last.env" ] && . "$STATE/last.env"
 if [ -n "$REVISION" ]; then :
@@ -291,7 +297,7 @@ else
     fi
     bullet "SHA256SUMS signed by $SIGNERS_COUNT builders: $SIGNERS."
     for m in "${MESSAGES[@]}"; do bullet "$m"; done
-    echo; echo " -- $MAINTAINER  $(date -R)"
+    echo; echo " -- $MAINTAINER  $(if [ -n "$ENTRY_EPOCH" ]; then LC_ALL=C date -R -u -d "@$ENTRY_EPOCH"; else date -R; fi)"
     if [ -f "$STATE/changelog" ]; then echo; cat "$STATE/changelog"; fi
   } > "$CHANGELOG"
 fi
@@ -400,6 +406,20 @@ if [ "$LINTIAN" = 1 ]; then
   else echo "Lintian: clean (-I --pedantic)"; fi
 fi
 (cd "$INC" && sha256sum "$DEB") > "$INC/$DEB.sha256"
+# Provenance manifest. The kit commit is "<commit>+dirty" when uncommitted changes went into
+# the build, and empty when the kit is not a git checkout.
+KIT_COMMIT=""
+if command -v git >/dev/null && git -C "$KIT" -c safe.directory="$KIT" rev-parse HEAD >/dev/null 2>&1; then
+  KIT_COMMIT=$(git -C "$KIT" -c safe.directory="$KIT" rev-parse HEAD)
+  [ -z "$(git -C "$KIT" -c safe.directory="$KIT" status --porcelain --untracked-files=no)" ] || KIT_COMMIT+="+dirty"
+fi
+PROV_DEB=$DEB PROV_DEB_SHA256=$(cut -d' ' -f1 "$INC/$DEB.sha256") PROV_DEB_VERSION=$DEB_VERSION PROV_DEB_ARCH=$DEB_ARCH \
+PROV_DIST=$DIST PROV_SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH PROV_VERSION=$VERSION PROV_URL=$URL PROV_SUMS_SHA=$SUMS_SHA \
+PROV_TARBALL=$TARBALL PROV_TARBALL_SHA=$(sum_of "$TARBALL") PROV_SOURCE_TARBALL=$SOURCE_TARBALL \
+PROV_SOURCE_TARBALL_SHA=$(sum_of "$SOURCE_TARBALL") PROV_SIGNED_BY=$SIGNED_BY PROV_MIN_SIGNATURES=$MIN_SIGNATURES \
+PROV_REQUIRED_SIGNERS=$REQUIRED_SIGNERS PROV_KEYS_COMMIT=$(sed -nE 's/.*at commit ([0-9a-f]{40}).*/\1/p' "$REVIEWED/builder-keys/SOURCE") \
+PROV_KIT_COMMIT=$KIT_COMMIT PROV_FPR=$FPR \
+  python3 -I "$KIT/lib/provenance.py" > "$INC/$DEB.provenance.json" || die "could not write the provenance manifest"
 mv -f "$INC/$DEB".* "$INC/$DEB" "$WS/out/"
 rmdir "$INC"
 

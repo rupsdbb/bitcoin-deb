@@ -75,11 +75,27 @@ jobs:
           cp config.env.example config.env
           sed -i 's|^MAINTAINER=.*|MAINTAINER="${{ github.repository_owner }} <${{ github.repository_owner_id }}+${{ github.repository_owner }}@users.noreply.github.com>"|' config.env
           sed -i 's|^WORKSPACE=.*|WORKSPACE="$PWD/../ws"|' config.env
+          # Changelog entries (and so every timestamp in the package) are dated from the kit
+          # commit, so any machine building this commit gets the same package.
+          git config --global --add safe.directory "$PWD"
+          echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
       - name: Build the previous release (upgrade test baseline)
         if: steps.release.outputs.previous != ''
         run: ./build-bitcoin-deb.sh "${{ steps.release.outputs.previous }}" --no-lintian
       - name: Build (download, signatures, review gate, smoke test, Lintian)
         run: ./build-bitcoin-deb.sh "${{ steps.release.outputs.version }}"
+      - name: Reproducibility (the same build in a second, empty workspace)
+        run: |
+          # the same sequence as above (the previous release's changelog entry goes into this one's)
+          if [ -n "${{ steps.release.outputs.previous }}" ]; then
+            BITCOIN_DEB_WORKSPACE="$PWD/../ws2" ./build-bitcoin-deb.sh "${{ steps.release.outputs.previous }}" --no-lintian
+          fi
+          BITCOIN_DEB_WORKSPACE="$PWD/../ws2" ./build-bitcoin-deb.sh "${{ steps.release.outputs.version }}" --no-lintian
+          v=$(bash -c '. lib/releases.sh && deb_upstream "${{ steps.release.outputs.version }}"')
+          a=$(sha256sum ../ws/out/bitcoin-knots_"$v"-*.deb | cut -d' ' -f1)
+          b=$(sha256sum ../ws2/out/bitcoin-knots_"$v"-*.deb | cut -d' ' -f1)
+          echo "first build:  $a"; echo "second build: $b"
+          [ "$a" = "$b" ] || { echo "::error::two builds of the same inputs differ"; exit 1; }
       - name: Lintian report
         if: always()
         run: cat ../ws/out/*.lintian 2>/dev/null || true
@@ -87,7 +103,9 @@ jobs:
         run: |
           mkdir -p dist/previous
           v=$(bash -c '. lib/releases.sh && deb_upstream "${{ steps.release.outputs.version }}"')
-          cp ../ws/out/bitcoin-knots_"$v"-*.deb ../ws/out/bitcoin-knots_"$v"-*.deb.sha256 ../ws/out/bitcoin-knots_"$v"-*.deb.buildinfo dist/
+          cp ../ws/out/bitcoin-knots_"$v"-*.deb ../ws/out/bitcoin-knots_"$v"-*.deb.sha256 ../ws/out/bitcoin-knots_"$v"-*.deb.buildinfo \
+             ../ws/out/bitcoin-knots_"$v"-*.deb.provenance.json dist/
+          cat dist/*.provenance.json
           if [ -n "${{ steps.release.outputs.previous }}" ]; then
             p=$(bash -c '. lib/releases.sh && deb_upstream "${{ steps.release.outputs.previous }}"')
             cp ../ws/out/bitcoin-knots_"$p"-*.deb ../ws/out/bitcoin-knots_"$p"-*.deb.sha256 dist/previous/
@@ -145,6 +163,8 @@ jobs:
         run: docker exec -w /kit bdt bash tests/publish-test.sh
       - name: Release watcher test
         run: docker exec -w /kit bdt bash tests/watch-test.sh
+      - name: Signature verifier test (expired, revoked, unknown, substituted keys; too few signatures)
+        run: docker exec -w /kit bdt bash tests/verify-test.sh
       - name: Journal of the test machine
         if: failure()
         run: docker exec bdt journalctl --no-pager -n 200 || true
