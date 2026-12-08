@@ -1,0 +1,8 @@
+# Private package, not uploaded to Debian: no ITP bug to close. Lintian raises this for the
+# first revision of a version (-1) only; for later revisions it reports the override as unused
+# (info level, which does not stop the build).
+bitcoin-knots: initial-upload-closes-no-bugs
+# Bitcoin Knots' official release binaries are reproducible Guix builds that link their
+# dependencies statically (miniupnpc among them, see copyright); this package ships those
+# binaries unchanged, so they are not relinked against Debian's libminiupnpc.
+bitcoin-knots: embedded-library libminiupnpc [usr/bin/bitcoind]

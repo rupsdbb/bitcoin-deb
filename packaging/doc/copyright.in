@@ -1,0 +1,30 @@
+Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
+Upstream-Name: Bitcoin Knots
+Upstream-Contact: Luke Dashjr <luke-jr+git@utopios.org>
+Source: @RELEASE_URL@/
+Comment: The programs are Bitcoin Knots' official release binaries
+ (@TARBALL@), unchanged. Their SHA256SUMS carried valid signatures by these
+ builders: @SIGNERS@.
+ The binaries link statically the libraries Bitcoin Knots' Guix build bundles
+ (among them libevent, miniupnpc, SQLite, LevelDB and libsecp256k1); their
+ licences are in the release source tarball.
+ The bash completion files come from the source tarball (@SOURCE_TARBALL@)
+ of the same release.
+
+Files: usr/bin/* usr/share/man/man1/* usr/share/bash-completion/completions/*
+ usr/share/doc/bitcoin-knots/examples/bitcoin.conf.gz
+Copyright: 2009-2026 The Bitcoin Core developers; 2011-2026 The Bitcoin Knots developers
+License: MIT
+
+Files: usr/lib/systemd/* usr/share/bitcoin-knots/* usr/share/doc/bitcoin-knots/README.Debian
+ usr/share/lintian/overrides/bitcoin-knots
+Copyright: @COPYRIGHT_YEARS@ @MAINTAINER@
+License: GPL-3.0-or-later
+Comment: bitcoind.service is based on contrib/init/bitcoind.service of Bitcoin Knots
+ (MIT).
+
+License: MIT
+@MIT_LICENSE@
+
+License: GPL-3.0-or-later
+ See /usr/share/common-licenses/GPL-3.

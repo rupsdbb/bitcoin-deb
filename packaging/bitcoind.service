@@ -1,0 +1,70 @@
+# Bitcoin Knots node (bitcoin-knots package). Based on upstream's contrib/init/bitcoind.service,
+# with a stricter sandbox. Change settings in /etc/bitcoin/bitcoin.conf; change this unit only
+# with a drop-in (systemctl edit bitcoind), as upgrades replace this file.
+[Unit]
+Description=Bitcoin Knots node (bitcoind)
+Documentation=man:bitcoind(1) file:///usr/share/doc/bitcoin-knots/README.Debian
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+# The data directory and every other setting come from bitcoin.conf (datadir=), so that
+# bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf finds the node without further options.
+ExecStart=/usr/bin/bitcoind -conf=/etc/bitcoin/bitcoin.conf \
+                            -pid=/run/bitcoind/bitcoind.pid \
+                            -startupnotify='systemd-notify --ready' \
+                            -shutdownnotify='systemd-notify --stopping'
+PIDFile=/run/bitcoind/bitcoind.pid
+Restart=on-failure
+RestartSec=30
+# Loading the block index and replaying blocks after an unclean stop can take long, and so
+# does flushing a large dbcache on shutdown.
+TimeoutStartSec=infinity
+TimeoutStopSec=600
+
+User=bitcoin
+Group=bitcoin
+# Files bitcoind creates are readable by the bitcoin group (cookie: rpccookieperms=group).
+UMask=0027
+RuntimeDirectory=bitcoind
+RuntimeDirectoryMode=0710
+# /var/lib/bitcoind. A datadir elsewhere needs a drop-in (README.Debian):
+#   [Unit]
+#   RequiresMountsFor=/data/bitcoin
+#   [Service]
+#   ReadWritePaths=/data/bitcoin
+StateDirectory=bitcoind
+StateDirectoryMode=0750
+
+# Sandbox
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictSUIDSGID=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+ProcSubset=pid
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+RemoveIPC=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+SystemCallErrorNumber=EPERM
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,62 @@
+Bitcoin Knots for Debian
+========================
+
+Bitcoin Knots @KNOTS_VERSION@: the official release binaries (@TARBALL@),
+unchanged. Their SHA256SUMS was verified against the signatures of these builders:
+@SIGNERS@.
+
+Included: bitcoind, bitcoin-cli, bitcoin-wallet, their
+manual pages and bash completion. Not included: bitcoin-tx and bitcoin-util (developer
+tools), bitcoin-qt (GUI), test_bitcoin and libbitcoinconsensus.
+
+The service
+-----------
+bitcoind.service runs bitcoind as the bitcoin system user. It is enabled and started on
+the first installation, restarted on upgrades while enabled, and never started again
+after "systemctl disable --now bitcoind".
+
+  systemctl status bitcoind
+  journalctl -fu bitcoind                 (the debug log is <datadir>/debug.log)
+
+The first synchronisation of the block chain downloads and checks every block: hours to
+days, depending on the machine. Raise dbcache in bitcoin.conf to make it faster.
+
+Settings
+--------
+/etc/bitcoin/bitcoin.conf is written once on the first installation and never touched by
+upgrades (it is not a conffile). The service reads only that file. The full list of
+options with explanations: /usr/share/doc/bitcoin-knots/examples/bitcoin.conf.gz.
+
+The data directory is set there (datadir=/var/lib/bitcoind), not in the unit, so the
+command-line tools find the node with only -conf:
+
+  sudo adduser <you> bitcoin              (then log in again)
+  bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf getblockchaininfo
+
+This works because bitcoin.conf is readable by the bitcoin group and the node writes its
+RPC cookie readable by that group (rpccookieperms=group). Other services that talk to the
+node over RPC (electrs, mempool, ...) get access the same way: add their user to the
+bitcoin group and point them at <datadir>/.cookie.
+
+On mainnet the cookie lies in the data directory itself (mode 0750). The other networks
+(testnet4, signet, regtest) keep it in a subdirectory that bitcoind creates with mode
+0700; for group access run once, e.g. "chmod 0750 /var/lib/bitcoind/signet".
+
+Data elsewhere (a data disk)
+----------------------------
+The unit's filesystem is read-only except /var/lib/bitcoind. For another datadir:
+
+  mkdir -p /data/bitcoin && chown bitcoin:bitcoin /data/bitcoin && chmod 0750 /data/bitcoin
+  systemctl edit bitcoind      # add:
+      [Unit]
+      RequiresMountsFor=/data/bitcoin
+      [Service]
+      ReadWritePaths=/data/bitcoin
+
+then set datadir=/data/bitcoin in bitcoin.conf and "systemctl restart bitcoind".
+
+Removing
+--------
+"apt remove bitcoin-knots" stops the node and removes the programs; settings and data
+stay. "apt purge" also removes /etc/bitcoin/bitcoin.conf. The data directory (block chain
+AND ANY WALLETS) and the bitcoin user are never removed by the package.

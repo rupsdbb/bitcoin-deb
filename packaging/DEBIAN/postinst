@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+
+if [ "$1" = configure ]; then
+    if ! getent passwd bitcoin >/dev/null 2>&1; then
+        adduser --system --group --home /var/lib/bitcoind --no-create-home \
+            --disabled-login --disabled-password bitcoin >/dev/null
+    fi
+    # Created on the first installation; an existing directory (or mount) keeps its owner
+    # and mode.
+    if [ ! -e /var/lib/bitcoind ]; then
+        install -d -o bitcoin -g bitcoin -m 0750 /var/lib/bitcoind
+    fi
+    # The configuration is the administrator's: written once, never replaced; dpkg does
+    # not track it, so upgrades never prompt about it.
+    install -d -o root -g bitcoin -m 0750 /etc/bitcoin
+    if [ ! -e /etc/bitcoin/bitcoin.conf ]; then
+        install -o root -g bitcoin -m 0640 /usr/share/bitcoin-knots/bitcoin.conf \
+            /etc/bitcoin/bitcoin.conf
+    fi
+fi
+
+if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
+    # "apt remove" masks the unit (postrm); a later installation takes the mask away again.
+    deb-systemd-helper unmask bitcoind.service >/dev/null || true
+    if [ -d /run/systemd/system ]; then
+        systemctl daemon-reload >/dev/null || true
+    fi
+    # Enabled on first installation only; an administrator's disable is kept.
+    if deb-systemd-helper debian-installed bitcoind.service; then
+        deb-systemd-helper update-state bitcoind.service >/dev/null || true
+    else
+        deb-systemd-helper enable bitcoind.service >/dev/null || true
+    fi
+    # Restart an enabled node, so an upgrade takes effect (bitcoind flushes its state on
+    # stop). A disabled one is never started.
+    if [ -d /run/systemd/system ] && deb-systemd-helper --quiet is-enabled bitcoind.service; then
+        deb-systemd-invoke restart bitcoind.service >/dev/null || true
+    fi
+fi
+exit 0

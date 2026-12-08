@@ -1,0 +1,20 @@
+Package: bitcoin-knots
+Version: @DEB_VERSION@
+Section: net
+Priority: optional
+Architecture: @DEB_ARCH@
+Installed-Size: @INSTALLED_SIZE@
+Depends: adduser, @SHLIBS@
+Recommends: bash-completion
+Provides: bitcoind
+Maintainer: @MAINTAINER@
+Homepage: https://bitcoinknots.org
+Description: Bitcoin Knots full node (bitcoind) and command-line tools
+ Bitcoin Knots @KNOTS_VERSION@, a full node implementation of the Bitcoin
+ protocol derived from Bitcoin Core. This package holds the official release
+ binaries (reproducible Guix builds), unchanged, verified against SHA256SUMS
+ signed by @SIGNERS_COUNT@ Knots builders.
+ .
+ Contains bitcoind, bitcoin-cli and bitcoin-wallet.
+ bitcoind runs as the bitcoin system user in a hardened systemd unit; settings
+ in /etc/bitcoin/bitcoin.conf, data in /var/lib/bitcoind.

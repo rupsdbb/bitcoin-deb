@@ -1,0 +1,21 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+set -e
+if [ -d /run/systemd/system ]; then
+    systemctl daemon-reload >/dev/null || true
+fi
+case "$1" in
+    remove)
+        deb-systemd-helper mask bitcoind.service >/dev/null || true ;;
+    purge)
+        deb-systemd-helper purge bitcoind.service >/dev/null || true
+        deb-systemd-helper unmask bitcoind.service >/dev/null || true
+        # Settings go on purge. The data directory (block chain, wallets!) and the
+        # bitcoin user are never removed: delete them yourself if you mean to.
+        rm -f /etc/bitcoin/bitcoin.conf
+        rmdir /etc/bitcoin 2>/dev/null || true
+        if [ -d /var/lib/bitcoind ]; then
+            echo "bitcoin-knots: /var/lib/bitcoind (block chain and any wallets) was kept" >&2
+        fi ;;
+esac
+exit 0

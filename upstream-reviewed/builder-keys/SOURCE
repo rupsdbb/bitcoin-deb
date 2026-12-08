@@ -1,0 +1,5 @@
+Public keys of the Bitcoin Knots Guix builders, one file per builder, copied unchanged from
+https://github.com/bitcoinknots/guix.sigs/tree/knots/builder-keys
+at commit 140e50abc5ec4a29db45b3c078544baa221e7b1a (2026-12-08).
+A file name (without .gpg) is the name used in REQUIRED_SIGNERS and in the build's report.
+To trust a new builder, add their key file here (from that repository) and commit it.
