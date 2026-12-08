@@ -50,6 +50,8 @@ apt_read() {
   # As root (a test container), apt downloads as _apt, which cannot read this private
   # directory, and warns; as a normal user it downloads as that user.
   [ "$(id -u)" != 0 ] || o+=(-o APT::Sandbox::User=root)
+  # APT_TEST_ARCH=arm64 reads the repository as an arm64 client would (from any machine)
+  [ -z "${APT_TEST_ARCH:-}" ] || o+=(-o APT::Architecture="$APT_TEST_ARCH")
   apt-get "${o[@]}" update > "$T/apt-update.log" 2>&1 || return 1
   ! grep -qE '^(W|E):' "$T/apt-update.log" || return 1
   apt-cache "${o[@]}" madison "$@"
@@ -176,12 +178,12 @@ gpg --batch --armor --export-secret-keys "$REPO_KEY" > "$T/repo-key-backup.asc"
 t "backup: the secret key exports without a passphrase prompt" grep -q 'BEGIN PGP PRIVATE KEY BLOCK' "$T/repo-key-backup.asc"
 NEWHOME=$T/restored-gnupg; mkdir -m 0700 "$NEWHOME"
 before=$(state)
-rc=0; GNUPGHOME=$NEWHOME "$PUB" --repo "$R" --keyring "$K" --dist trixie "$(fake bitcoin-knots 3.0-1 amd64)" > "$OUT" 2>&1 || rc=$?
+rc=0; GNUPGHOME=$NEWHOME "$PUB" --repo "$R" --keyring "$K" --dist trixie "$(fake bitcoin-knots 3.0-1 amd64)" "$(fake bitcoin-knots 3.0-1 arm64)" > "$OUT" 2>&1 || rc=$?
 t "without the key (a new machine before the restore) publishing is refused" bash -c "[ $rc != 0 ] && grep -q 'not in this user' '$OUT'"
 after=$(state)
 t "  and the repository is unchanged" [ "$before" = "$after" ]
 GNUPGHOME=$NEWHOME gpg --batch --quiet --import "$T/repo-key-backup.asc" 2>/dev/null
-rc=0; GNUPGHOME=$NEWHOME "$PUB" --repo "$R" --keyring "$K" --dist trixie "$(fake bitcoin-knots 3.0-1 amd64)" > "$OUT" 2>&1 || rc=$?
+rc=0; GNUPGHOME=$NEWHOME "$PUB" --repo "$R" --keyring "$K" --dist trixie "$(fake bitcoin-knots 3.0-1 amd64)" "$(fake bitcoin-knots 3.0-1 arm64)" > "$OUT" 2>&1 || rc=$?
 t "restore: after importing the backup the new machine publishes" [ "$rc" = 0 ]
 m=$(apt_read bitcoin-knots)
 t "  and an existing client (its keyring unchanged) accepts it" bash -c "echo '$m' | head -1 | grep -q '3.0-1'"
